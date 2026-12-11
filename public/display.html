@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Now Calling</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="display">
+  <div class="topbar"><div class="inner">
+    <div class="logo">🩺</div>
+    <h1>CareCall<small>Now calling</small></h1>
+    <div class="spacer"></div>
+    <span class="badge" id="conn">Connecting…</span>
+  </div></div>
+
+  <div class="board">
+    <section class="now idle" id="stage">
+      <div class="label">Now calling</div>
+      <div class="number" id="number">—</div>
+      <div class="name" id="name">Waiting for the next call</div>
+      <span class="pill Waiting" id="status" hidden></span>
+    </section>
+
+    <aside class="queue">
+      <h3>Next up</h3>
+      <ul id="queue"><li class="none">No one is waiting</li></ul>
+    </aside>
+  </div>
+
+  <div class="soundbar"><button id="sound">🔔 Enable sound</button></div>
+
+  <script type="module">
+    import { connect } from "./ws-client.js";
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    let audio;
+
+    // browsers only allow audio after a click, so the sound is switched on with a button
+    $("sound").addEventListener("click", () => {
+      audio ??= new AudioContext();
+      audio.resume();
+      $("sound").textContent = "🔔 Sound on";
+      chime();
+    });
+
+    // two-tone chime generated with the Web Audio API (no audio file needed)
+    function chime() {
+      if (!audio) return;
+      [660, 880].forEach((freq, i) => {
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        const t = audio.currentTime + i * 0.35;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.4, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+    }
+
+    function render({ appointments, current, calledId }) {
+      // latest status of the current appointment (e.g. Completed after being called)
+      $("stage").classList.toggle("idle", !current);
+      $("number").textContent = current ? current.appointmentNo : "—";
+      $("name").textContent = current ? current.name : "Waiting for the next call";
+      $("status").hidden = !current;
+      if (current) {
+        $("status").textContent = current.status;
+        $("status").className = "pill " + current.status;
+      }
+
+      const waiting = appointments.filter((a) => a.status === "Waiting").slice(0, 6);
+      $("queue").innerHTML = waiting.length
+        ? waiting.map((a) => `<li><b>${esc(a.appointmentNo)}</b><span>${esc(a.name)}</span></li>`).join("")
+        : '<li class="none">No one is waiting</li>';
+
+      // calledId is only set when the doctor has just pressed "Call" — not on refresh/reconnect
+      if (calledId) {
+        chime();
+        $("stage").classList.remove("flash");
+        void $("stage").offsetWidth; // restart the animation
+        $("stage").classList.add("flash");
+      }
+    }
+
+    connect({
+      onState: render,
+      onStatus: (t) => {
+        $("conn").textContent = t;
+        $("conn").classList.toggle("live", t === "Live");
+      },
+    });
+  </script>
+</body>
+</html>

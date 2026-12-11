@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doctor / Registration</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="topbar"><div class="inner">
+    <div class="logo">🩺</div>
+    <h1>CareCall<small>Registration / Doctor</small></h1>
+    <div class="spacer"></div>
+    <nav class="nav"><a class="active" href="doctor.html">Doctor</a><a href="display.html" target="_blank">Display ↗</a></nav>
+    <span class="badge" id="conn">Connecting…</span>
+  </div></div>
+
+  <main>
+    <section class="stats">
+      <div class="stat waiting"><div class="icon">⏳</div><div><b id="n-waiting">0</b><span>Waiting</span></div></div>
+      <div class="stat called"><div class="icon">📣</div><div><b id="n-called">0</b><span>Called</span></div></div>
+      <div class="stat done"><div class="icon">✅</div><div><b id="n-done">0</b><span>Completed</span></div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Register patient</h2><span class="hint">An appointment number is generated automatically</span></div>
+      <form class="register" id="form">
+        <label>Patient name<input name="name" placeholder="e.g. Asha Patel" required></label>
+        <label>Mobile number<input name="mobile" placeholder="10-digit number" required inputmode="numeric" pattern="\d{10}" maxlength="10"></label>
+        <button>Register</button>
+      </form>
+      <p class="error" id="error"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Registered appointments</h2><span class="hint" id="count"></span></div>
+      <div class="table-wrap" id="list"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { connect } from "./ws-client.js";
+
+    const STATUSES = ["Waiting", "Called", "Completed"];
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
+    async function request(url, method, body) {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Request failed");
+      return data;
+    }
+
+    function render({ appointments, current }) {
+      const count = (s) => appointments.filter((a) => a.status === s).length;
+      $("n-waiting").textContent = count("Waiting");
+      $("n-called").textContent = count("Called");
+      $("n-done").textContent = count("Completed");
+      $("count").textContent = appointments.length ? `${appointments.length} total` : "";
+
+      if (!appointments.length) {
+        $("list").innerHTML = '<div class="empty"><span class="big">🗒️</span>No appointments yet — register the first patient above.</div>';
+        return;
+      }
+      $("list").innerHTML = `<table>
+        <thead><tr><th>No.</th><th>Patient</th><th>Mobile</th><th>Status</th><th></th></tr></thead>
+        <tbody>${appointments.map((a) => `
+          <tr class="${current?.id === a.id ? "current" : ""}">
+            <td class="num">${esc(a.appointmentNo)}</td>
+            <td><div class="patient"><span class="avatar">${esc(initials(a.name))}</span>${esc(a.name)}</div></td>
+            <td class="muted">${esc(a.mobile)}</td>
+            <td><span class="pill ${a.status}">${a.status}</span></td>
+            <td class="actions">
+              <button data-call="${a.id}" ${a.status === "Completed" ? "disabled" : ""}>📣 Call</button>
+              <select data-status="${a.id}" title="Change status">
+                ${STATUSES.map((s) => `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+              <button class="ghost" data-delete="${a.id}" title="Delete">🗑</button>
+            </td>
+          </tr>`).join("")}
+        </tbody></table>`;
+    }
+
+    const run = (fn) => fn().catch((e) => ($("error").textContent = e.message));
+
+    $("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      $("error").textContent = "";
+      const form = e.target;
+      run(async () => {
+        await request("/api/appointments", "POST", { name: form.name.value, mobile: form.mobile.value });
+        form.reset(); // the list refreshes through the WebSocket broadcast
+        form.name.focus();
+      });
+    });
+
+    $("list").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const { call, delete: del } = btn.dataset;
+      if (call) run(() => request(`/api/appointments/${call}/call`, "POST"));
+      if (del && confirm("Delete this appointment?")) run(() => request(`/api/appointments/${del}`, "DELETE"));
+    });
+
+    $("list").addEventListener("change", (e) => {
+      const id = e.target.dataset.status;
+      if (id) run(() => request(`/api/appointments/${id}/status`, "PUT", { status: e.target.value }));
+    });
+
+    connect({
+      onState: render,
+      onStatus: (text) => {
+        $("conn").textContent = text;
+        $("conn").classList.toggle("live", text === "Live");
+      },
+    });
+  </script>
+</body>
+</html>
