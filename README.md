@@ -2,6 +2,15 @@
 
 A small two-screen app: a **Registration / Doctor** interface and a **Display** interface that updates live when the doctor calls an appointment.
 
+## Live demo
+
+https://bhattmanav7.github.io/appointment-system/
+
+- Doctor: https://bhattmanav7.github.io/appointment-system/doctor.html
+- Display: https://bhattmanav7.github.io/appointment-system/display.html
+
+GitHub Pages only serves static files, so the hosted version runs in **demo mode** (`public/demo.js`): data is kept in the browser's `localStorage` and the two pages sync through a `BroadcastChannel`. Open the Display page in a second tab of the same browser and call an appointment from the Doctor tab. The full Node.js + WebSocket + JSON-file version runs locally with `npm start` (below).
+
 ## Install & run
 
 Requires Node.js 20+.
