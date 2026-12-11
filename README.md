@@ -59,4 +59,10 @@ The KeshavSoft repos `json-to-dom-table`, `json-to-dom-form`, `json-api-builder`
 
 ## Screenshots
 
-Add screenshots of `doctor.html` and `display.html` in `docs/` before submitting.
+**Registration / Doctor interface** (`/doctor.html`)
+
+![Doctor interface](docs/doctor.png)
+
+**Display interface** (`/display.html`) – showing A-002 just called, with the queue on the right
+
+![Display interface](docs/display.png)
